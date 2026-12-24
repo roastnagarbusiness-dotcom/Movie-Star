@@ -1,0 +1,498 @@
+{
+  "entities": {
+    "Video": {
+      "title": "Video",
+      "description": "A movie or video entry in the Movie Star streaming catalog.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display title of the video."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Synopsis or overview shown on the detail page."
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Primary genre label such as Thriller, Drama, or Action."
+        },
+        "year": {
+          "type": "integer",
+          "description": "Release year."
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Primary audio language."
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "maxLength": 350000,
+          "description": "Thumbnail URL, local asset path, or compressed data URI."
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16"],
+          "description": "Card display aspect ratio."
+        },
+        "durationHours": {
+          "type": "integer",
+          "description": "Runtime hours component (0-24)."
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "description": "Runtime minutes component (0-59)."
+        },
+        "qualityOptions": {
+          "type": "array",
+          "description": "Bounded list of available video qualities (1080p, 720p, 480p)."
+        },
+        "allowDownload": {
+          "type": "boolean",
+          "description": "Whether unlocked buyers can download the video."
+        },
+        "isFree": {
+          "type": "boolean",
+          "description": "Whether the video streams for free without payment."
+        },
+        "price": {
+          "type": "number",
+          "description": "Price in INR (0 when free)."
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "HTTPS streaming URL for the video."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether this title is promoted in the hero banner."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who created the entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "genre",
+        "year",
+        "language",
+        "thumbnailUrl",
+        "aspectRatio",
+        "durationHours",
+        "durationMinutes",
+        "qualityOptions",
+        "allowDownload",
+        "isFree",
+        "price",
+        "videoUrl",
+        "featured",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentSettings": {
+      "title": "PaymentSettings",
+      "description": "Admin-managed UPI merchant configuration for checkout.",
+      "type": "object",
+      "properties": {
+        "upiId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9._\\-]{2,64}@[a-zA-Z]{2,32}$",
+          "description": "Merchant UPI ID (e.g., moviestar@okaxis)."
+        },
+        "merchantName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Display merchant name for UPI deep links."
+        },
+        "qrImageUrl": {
+          "type": "string",
+          "maxLength": 300000,
+          "description": "Optional uploaded QR image URL or compressed base64 data URI."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who last updated settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["upiId", "merchantName", "qrImageUrl", "updatedBy", "updatedAt"]
+    },
+    "AdminSecurity": {
+      "title": "AdminSecurity",
+      "description": "Stores salted SHA-256 hash of the Admin Panel lock passcode.",
+      "type": "object",
+      "properties": {
+        "salt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "description": "Random hex salt for passcode hashing."
+        },
+        "passcodeHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Hex-encoded SHA-256 digest of salt + passcode."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who updated the passcode."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["salt", "passcodeHash", "updatedBy", "updatedAt"]
+    },
+    "PublicStats": {
+      "title": "PublicStats",
+      "description": "Live aggregate counters visible to all Movie Star visitors.",
+      "type": "object",
+      "properties": {
+        "totalDownloads": {
+          "type": "integer",
+          "description": "Total recorded app and video downloads."
+        },
+        "totalPurchases": {
+          "type": "integer",
+          "description": "Total approved movie purchases."
+        },
+        "totalRevenue": {
+          "type": "number",
+          "description": "All-time approved revenue in INR."
+        },
+        "totalBuyers": {
+          "type": "integer",
+          "description": "Cumulative count of approved buyer checkouts."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["totalDownloads", "totalPurchases", "totalRevenue", "totalBuyers", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "A user UPI payment submission and video unlock record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the purchasing user."
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name of the buyer."
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Email address of the buyer."
+        },
+        "videoId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced video document ID."
+        },
+        "videoTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Title of the movie at purchase time."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Verified movie price in INR."
+        },
+        "utrNumber": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "pattern": "^[0-9]{12}$",
+          "description": "12-digit UPI UTR / Transaction ID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Current payment verification state."
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Approximate city detected from locale/network."
+        },
+        "region": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Approximate region or country."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server submission timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last status update timestamp."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Admin UID who approved or rejected the purchase (empty when pending)."
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "userEmail",
+        "videoId",
+        "videoTitle",
+        "amount",
+        "utrNumber",
+        "status",
+        "city",
+        "region",
+        "createdAt",
+        "updatedAt",
+        "reviewedBy"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and app installation metadata for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Matches document ID and auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User email address (PII)."
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Approximate city."
+        },
+        "region": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Approximate region."
+        },
+        "appInstalled": {
+          "type": "boolean",
+          "description": "Whether the user installed the PWA."
+        },
+        "installedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp string when installed, or empty."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest login."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "city",
+        "region",
+        "appInstalled",
+        "installedAt",
+        "lastLoginAt",
+        "createdAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Timestamped user login, install, download, and purchase audit row for Admin view.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user performing the action."
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name of the user."
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Email address of the user (PII, admin-only reads)."
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["login", "app_install", "purchase_submitted", "purchase_approved", "purchase_rejected", "video_download"],
+          "description": "Activity event classification."
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Approximate city."
+        },
+        "region": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Approximate region."
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Browser IANA timezone."
+        },
+        "purchaseStatus": {
+          "type": "string",
+          "enum": ["none", "pending", "approved", "rejected"],
+          "description": "Associated purchase status snapshot."
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Short human-readable summary."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the event."
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "userEmail",
+        "eventType",
+        "city",
+        "region",
+        "timezone",
+        "purchaseStatus",
+        "details",
+        "createdAt"
+      ]
+    },
+    "PresenceSession": {
+      "title": "PresenceSession",
+      "description": "Anonymous active viewer session record (no PII) for live online count.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID."
+        },
+        "watchingTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Current movie title or Browsing."
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server heartbeat timestamp."
+        }
+      },
+      "required": ["uid", "watchingTitle", "lastSeen"]
+    }
+  },
+  "firestore": {
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/Video" },
+      "description": "Public movie catalog managed solely by admins."
+    },
+    "/settings/payment": {
+      "schema": { "$ref": "#/entities/PaymentSettings" },
+      "description": "Public UPI merchant config (ID, merchant name, optional QR image) writable only by admins."
+    },
+    "/settings/adminSecurity": {
+      "schema": { "$ref": "#/entities/AdminSecurity" },
+      "description": "Salted SHA-256 hash of the admin passcode; strictly admin-only."
+    },
+    "/stats/public": {
+      "schema": { "$ref": "#/entities/PublicStats" },
+      "description": "Aggregate public stats counters."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "UPI payment submissions and unlocked movie entitlements."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and PWA installation state."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Admin-only timestamped user login, location, install, and purchase audit log."
+    },
+    "/presence/{sessionId}": {
+      "schema": { "$ref": "#/entities/PresenceSession" },
+      "description": "Live active session markers (zero PII) used to calculate live online viewers."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Read-only admin allowlist supplement."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Movie Star",
+  "description": "Movie Star is a dark-themed OTT video streaming Progressive Web App with instant UPI QR checkout, HD playback, live viewer analytics, and a password-protected Admin Panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

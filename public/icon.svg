@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0B0F19"/>
+  <rect x="28" y="28" width="456" height="456" rx="88" stroke="url(#borderGrad)" stroke-width="6"/>
+  <defs>
+    <linearGradient id="bgGlow" x1="80" y1="60" x2="432" y2="452" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="starGrad" x1="140" y1="120" x2="372" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCD34D"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.5"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="154" fill="url(#bgGlow)" fill-opacity="0.55"/>
+  <path d="M256 112L294.2 204.5L394 212.9L318.2 278.5L341.2 376L256 324.4L170.8 376L193.8 278.5L118 212.9L217.8 204.5L256 112Z" fill="url(#starGrad)"/>
+  <path d="M236 218L298 256L236 294V218Z" fill="#0B0F19"/>
+</svg>
