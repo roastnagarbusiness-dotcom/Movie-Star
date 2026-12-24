@@ -37,6 +37,7 @@ import {
   Star,
   Download,
 } from 'lucide-react';
+import { Analytics } from '@vercel/analytics/react';
 import {
   auth,
   db,
@@ -1528,6 +1529,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <MovieStarApp />
+      <Analytics />
     </ErrorBoundary>
   );
 }
