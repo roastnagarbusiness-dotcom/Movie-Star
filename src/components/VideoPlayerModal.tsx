@@ -15,11 +15,13 @@ import {
 } from 'lucide-react';
 import type { QualityOption, VideoItem } from '../types';
 import { formatDuration, qualityLabel } from '../lib/helpers';
+import type { DownloadProgress } from '../lib/downloadVideo';
 
 interface VideoPlayerModalProps {
   video: VideoItem;
+  downloadState?: DownloadProgress | null;
   onClose: () => void;
-  onDownload: (video: VideoItem) => void;
+  onDownload: (video: VideoItem, quality?: QualityOption) => void;
 }
 
 function formatTime(sec: number): string {
@@ -33,6 +35,7 @@ function formatTime(sec: number): string {
 
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   video,
+  downloadState,
   onClose,
   onDownload,
 }) => {
@@ -50,7 +53,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
-  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -134,19 +136,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   };
 
   const handleDownloadClick = () => {
-    if (!video.allowDownload) return;
-    onDownload(video);
-    const a = document.createElement('a');
-    a.href = video.videoUrl;
-    a.download = `${video.title.replace(/[^a-z0-9]/gi, '_')}_${selectedQuality}.mp4`;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setDownloadNotice(`Download started (${qualityLabel(selectedQuality)})`);
-    window.setTimeout(() => setDownloadNotice(null), 3000);
+    if (!video.allowDownload || downloadState?.status === 'downloading') return;
+    onDownload(video, selectedQuality);
   };
+
+  const isDownloading = downloadState?.status === 'downloading';
+  const isDownloaded = downloadState?.status === 'success';
 
   const qualityFilterClass =
     selectedQuality === '480p'
@@ -174,11 +169,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           {video.allowDownload && (
             <button
               onClick={handleDownloadClick}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0"
+              disabled={isDownloading}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                isDownloaded
+                  ? 'bg-emerald-600 hover:bg-emerald-500'
+                  : 'bg-blue-600 hover:bg-blue-500 disabled:opacity-70'
+              }`}
             >
               <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">Download Video</span>
-              <span className="sm:hidden">Download</span>
+              <span>
+                {isDownloading
+                  ? downloadState?.percent !== null && downloadState?.percent !== undefined
+                    ? `${downloadState.percent}%`
+                    : 'Downloading...'
+                  : isDownloaded
+                  ? 'Downloaded'
+                  : 'Download Video'}
+              </span>
             </button>
           )}
           <button
@@ -191,9 +198,25 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         </div>
       </div>
 
-      {downloadNotice && (
-        <div className="bg-emerald-600/20 border-b border-emerald-500/30 px-4 py-2 text-center text-xs font-medium text-emerald-300">
-          {downloadNotice}
+      {downloadState && downloadState.status !== 'idle' && (
+        <div
+          className={`px-4 py-2 text-center text-xs font-medium border-b ${
+            downloadState.status === 'success'
+              ? 'bg-emerald-600/20 border-emerald-500/30 text-emerald-300'
+              : downloadState.status === 'error'
+              ? 'bg-red-600/20 border-red-500/30 text-red-300'
+              : 'bg-blue-600/15 border-blue-500/30 text-blue-200'
+          }`}
+        >
+          {downloadState.message}
+          {isDownloading && (
+            <div className="max-w-sm mx-auto h-1 mt-1.5 rounded-full bg-white/15 overflow-hidden">
+              <div
+                className="h-full bg-blue-400 transition-all duration-150"
+                style={{ width: `${downloadState.percent ?? 65}%` }}
+              />
+            </div>
+          )}
         </div>
       )}
 

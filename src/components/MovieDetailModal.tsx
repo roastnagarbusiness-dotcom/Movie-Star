@@ -1,27 +1,34 @@
 import React, { useState } from 'react';
-import { Play, Lock, CheckCircle2, Clock, Film, Download, X, AlertCircle } from 'lucide-react';
+import { Play, Lock, CheckCircle2, Clock, Film, Download, X, AlertCircle, Loader2, Check } from 'lucide-react';
 import type { PurchaseRecord, VideoItem } from '../types';
 import { formatDuration, formatINR, qualityLabel } from '../lib/helpers';
+import type { DownloadProgress } from '../lib/downloadVideo';
 
 interface MovieDetailModalProps {
   video: VideoItem;
   purchase?: PurchaseRecord | null;
+  downloadState?: DownloadProgress | null;
   onClose: () => void;
   onWatch: (video: VideoItem) => void;
   onBuy: (video: VideoItem) => void;
+  onDownload: (video: VideoItem) => void;
 }
 
 export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
   video,
   purchase,
+  downloadState,
   onClose,
   onWatch,
   onBuy,
+  onDownload,
 }) => {
   const [imgError, setImgError] = useState(false);
   const isUnlocked = video.isFree || purchase?.status === 'approved';
   const isPending = !video.isFree && purchase?.status === 'pending';
   const isRejected = !video.isFree && purchase?.status === 'rejected';
+  const isDownloading = downloadState?.status === 'downloading';
+  const isDownloaded = downloadState?.status === 'success';
 
   return (
     <div
@@ -147,13 +154,72 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
               )}
 
               {isUnlocked ? (
-                <button
-                  onClick={() => onWatch(video)}
-                  className="w-full py-3.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors min-h-[48px]"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>{video.isFree ? 'Watch Free Now' : 'Watch Now'}</span>
-                </button>
+                <div className="space-y-2.5">
+                  <button
+                    onClick={() => onWatch(video)}
+                    className="w-full py-3.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors min-h-[48px]"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>{video.isFree ? 'Watch Free Now' : 'Watch Now'}</span>
+                  </button>
+
+                  {video.allowDownload ? (
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onDownload(video)}
+                        disabled={isDownloading}
+                        className={`w-full py-3 px-6 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors min-h-[44px] border ${
+                          isDownloaded
+                            ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30'
+                            : isDownloading
+                            ? 'bg-blue-600/20 border-blue-500/40 text-blue-200 cursor-wait'
+                            : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+                        }`}
+                      >
+                        {isDownloading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span className="font-mono-num">
+                              {downloadState?.percent !== null && downloadState?.percent !== undefined
+                                ? `Downloading ${downloadState.percent}%`
+                                : downloadState?.message || 'Downloading...'}
+                            </span>
+                          </>
+                        ) : isDownloaded ? (
+                          <>
+                            <Check className="w-4 h-4" />
+                            <span>Downloaded</span>
+                          </>
+                        ) : (
+                          <>
+                            <Download className="w-4 h-4" />
+                            <span>Download Movie</span>
+                          </>
+                        )}
+                      </button>
+
+                      {isDownloading && (
+                        <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full bg-blue-500 transition-all duration-150"
+                            style={{ width: `${Math.max(4, downloadState?.percent ?? 65)}%` }}
+                          />
+                        </div>
+                      )}
+                      {downloadState?.status === 'success' && (
+                        <p className="text-xs text-emerald-400 text-center">{downloadState.message}</p>
+                      )}
+                      {downloadState?.status === 'error' && (
+                        <p className="text-xs text-red-400 text-center">{downloadState.message}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 text-center">
+                      Downloads are currently turned off by admin.
+                    </p>
+                  )}
+                </div>
               ) : (
                 <button
                   onClick={() => onBuy(video)}

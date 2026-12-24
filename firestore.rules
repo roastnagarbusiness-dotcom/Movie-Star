@@ -364,7 +364,8 @@ service cloud.firestore {
         isValidActivityLog(incoming()) &&
         incoming().userId == request.auth.uid &&
         incoming().userEmail == request.auth.token.email &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time &&
+        (!(incoming().eventType in ['app_install', 'purchase_approved', 'purchase_rejected']) || isAdmin());
       allow update: if false;
       allow delete: if isAdmin() && isValidId(logId);
     }

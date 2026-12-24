@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, Share, Smartphone, X, Check } from 'lucide-react';
 
 interface PWAInstallBannerProps {
+  isAdminVerified: boolean;
   isInstallable: boolean;
   isInstalled: boolean;
   isIOS: boolean;
@@ -10,6 +11,7 @@ interface PWAInstallBannerProps {
 }
 
 export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
+  isAdminVerified,
   isInstallable,
   isInstalled,
   isIOS,
@@ -19,8 +21,8 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
   const [showGuide, setShowGuide] = useState(false);
   const [dismissedForSession, setDismissedForSession] = useState(false);
 
-  // Permanently hide once installed or running in standalone mode
-  if (isInstalled || dismissedForSession) {
+  // Never show to normal users, and permanently hide once installed or running in standalone mode
+  if (!isAdminVerified || isInstalled || dismissedForSession) {
     return null;
   }
 

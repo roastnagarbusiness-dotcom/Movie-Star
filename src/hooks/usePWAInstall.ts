@@ -7,7 +7,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 const INSTALLED_STORAGE_KEY = 'movie_star_pwa_installed';
 
-export function usePWAInstall(onInstalled?: () => void) {
+export function usePWAInstall(isAdminAllowed: boolean, onInstalled?: () => void) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -35,6 +35,7 @@ export function usePWAInstall(onInstalled?: () => void) {
     setIsIOS(/iphone|ipad|ipod/.test(ua));
 
     const handleBeforeInstallPrompt = (e: Event) => {
+      // Always suppress default browser mini-infobar so normal users are never prompted
       e.preventDefault();
       if (window.localStorage.getItem(INSTALLED_STORAGE_KEY) === '1') return;
       setDeferredPrompt(e as BeforeInstallPromptEvent);
@@ -44,7 +45,9 @@ export function usePWAInstall(onInstalled?: () => void) {
       window.localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
       setIsInstalled(true);
       setDeferredPrompt(null);
-      onInstalled?.();
+      if (isAdminAllowed) {
+        onInstalled?.();
+      }
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -53,10 +56,10 @@ export function usePWAInstall(onInstalled?: () => void) {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, [onInstalled]);
+  }, [isAdminAllowed, onInstalled]);
 
   const install = async (): Promise<boolean> => {
-    if (!deferredPrompt) return false;
+    if (!isAdminAllowed || !deferredPrompt || isInstalled) return false;
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
     if (outcome === 'accepted') {
@@ -70,6 +73,7 @@ export function usePWAInstall(onInstalled?: () => void) {
   };
 
   const markManualInstall = () => {
+    if (!isAdminAllowed) return;
     window.localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
     setIsInstalled(true);
     setDeferredPrompt(null);
@@ -77,7 +81,7 @@ export function usePWAInstall(onInstalled?: () => void) {
   };
 
   return {
-    isInstallable: !!deferredPrompt,
+    isInstallable: isAdminAllowed && !!deferredPrompt && !isInstalled,
     isInstalled,
     isIOS,
     install,

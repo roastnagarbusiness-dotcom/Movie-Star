@@ -43,6 +43,7 @@ import {
   UPI_ID_REGEX,
 } from '../lib/helpers';
 import { AdminUploadModal, type VideoFormPayload } from './AdminUploadModal';
+import { ShareAppButton } from './ShareAppButton';
 import { ADMIN_EMAIL } from '../lib/firebase';
 
 type AdminTab = 'overview' | 'payments' | 'catalog' | 'payment-settings' | 'activity';
@@ -70,8 +71,14 @@ interface AdminPanelProps {
   onSaveVideo: (payload: VideoFormPayload) => Promise<void>;
   onDeleteVideo: (videoId: string) => Promise<void>;
   onToggleFeatured: (video: VideoItem) => Promise<void>;
+  onToggleDownload: (video: VideoItem) => Promise<void>;
+  onBulkSetDownloads: (allow: boolean) => Promise<void>;
   onReviewPurchase: (purchase: PurchaseRecord, nextStatus: 'approved' | 'rejected') => Promise<void>;
   onSavePaymentSettings: (settings: PaymentSettings) => Promise<void>;
+  onNotify: (title: string, message: string, tone: 'success' | 'info') => void;
+  isInstallable: boolean;
+  isAppInstalled: boolean;
+  onInstallApp: () => Promise<boolean>;
 }
 
 const PASSCODE_UNLOCK_KEY = 'movie_star_admin_unlocked';
@@ -99,8 +106,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onSaveVideo,
   onDeleteVideo,
   onToggleFeatured,
+  onToggleDownload,
+  onBulkSetDownloads,
   onReviewPurchase,
   onSavePaymentSettings,
+  onNotify,
+  isInstallable,
+  isAppInstalled,
+  onInstallApp,
 }) => {
   const [unlocked, setUnlocked] = useState<boolean>(() => {
     try {
@@ -119,6 +132,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [editingVideo, setEditingVideo] = useState<VideoItem | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [togglingDownloadId, setTogglingDownloadId] = useState<string | null>(null);
+  const [bulkToggling, setBulkToggling] = useState(false);
 
   // Payment settings form
   const [upiId, setUpiId] = useState(paymentSettings.upiId);
@@ -479,6 +494,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          {!isAppInstalled && isInstallable && (
+            <button
+              type="button"
+              onClick={() => {
+                onInstallApp().catch(() => {});
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Install App</span>
+            </button>
+          )}
+
+          <ShareAppButton variant="compact" onNotify={onNotify} />
+
           <button
             onClick={onToggleSound}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
@@ -829,97 +859,163 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       )}
 
       {tab === 'catalog' && (
-        <div className="bg-[#131A2B] border border-white/[0.08] rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-white/10 text-xs text-slate-400 bg-[#0F1523]">
-                <tr>
-                  <th className="py-3 px-4 font-medium">Title</th>
-                  <th className="py-3 px-4 font-medium">Format</th>
-                  <th className="py-3 px-4 font-medium">Duration</th>
-                  <th className="py-3 px-4 font-medium">Download</th>
-                  <th className="py-3 px-4 font-medium text-right">Price</th>
-                  <th className="py-3 px-4 font-medium text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.06]">
-                {videos.map((v) => (
-                  <tr key={v.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3 min-w-[200px]">
-                        <img
-                          src={v.thumbnailUrl}
-                          alt={v.title}
-                          referrerPolicy="no-referrer"
-                          className={`${
-                            v.aspectRatio === '9:16' ? 'w-8 h-12' : 'w-14 h-9'
-                          } rounded object-cover bg-slate-800 shrink-0`}
-                        />
-                        <div className="min-w-0">
-                          <p className="text-white font-medium text-sm truncate flex items-center gap-1.5">
-                            {v.title}
-                            {v.featured && <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />}
-                          </p>
-                          <p className="text-xs text-slate-400 truncate">
-                            {v.genre} · {v.qualityOptions.join('/')}
-                          </p>
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#131A2B] border border-white/[0.08] rounded-xl px-4 py-3">
+            <div>
+              <p className="text-sm font-semibold text-white">Download Permissions</p>
+              <p className="text-xs text-slate-400">
+                Toggle ON/OFF per movie or update all movies at once. Only admin can change these settings.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={bulkToggling || !hasCloudVideos}
+                onClick={async () => {
+                  setBulkToggling(true);
+                  try {
+                    await onBulkSetDownloads(true);
+                  } finally {
+                    setBulkToggling(false);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 disabled:opacity-50 border border-emerald-500/35 text-xs font-medium text-emerald-300 transition-colors whitespace-nowrap"
+              >
+                All ON
+              </button>
+              <button
+                type="button"
+                disabled={bulkToggling || !hasCloudVideos}
+                onClick={async () => {
+                  setBulkToggling(true);
+                  try {
+                    await onBulkSetDownloads(false);
+                  } finally {
+                    setBulkToggling(false);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-50 border border-white/10 text-xs font-medium text-slate-300 transition-colors whitespace-nowrap"
+              >
+                All OFF
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-[#131A2B] border border-white/[0.08] rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-white/10 text-xs text-slate-400 bg-[#0F1523]">
+                  <tr>
+                    <th className="py-3 px-4 font-medium">Title</th>
+                    <th className="py-3 px-4 font-medium">Format</th>
+                    <th className="py-3 px-4 font-medium">Duration</th>
+                    <th className="py-3 px-4 font-medium">Download Permission</th>
+                    <th className="py-3 px-4 font-medium text-right">Price</th>
+                    <th className="py-3 px-4 font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {videos.map((v) => (
+                    <tr key={v.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3 min-w-[200px]">
+                          <img
+                            src={v.thumbnailUrl}
+                            alt={v.title}
+                            referrerPolicy="no-referrer"
+                            className={`${
+                              v.aspectRatio === '9:16' ? 'w-8 h-12' : 'w-14 h-9'
+                            } rounded object-cover bg-slate-800 shrink-0`}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-white font-medium text-sm truncate flex items-center gap-1.5">
+                              {v.title}
+                              {v.featured && <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />}
+                            </p>
+                            <p className="text-xs text-slate-400 truncate">
+                              {v.genre} · {v.qualityOptions.join('/')}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 font-mono-num text-xs text-slate-300">{v.aspectRatio}</td>
-                    <td className="py-3 px-4 font-mono-num text-xs text-slate-300">
-                      {formatDuration(v.durationHours, v.durationMinutes)}
-                    </td>
-                    <td className="py-3 px-4 text-xs">
-                      <span className={v.allowDownload ? 'text-emerald-400' : 'text-slate-400'}>
-                        {v.allowDownload ? 'Allowed' : 'Stream only'}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-mono-num text-xs font-semibold text-right">
-                      {v.isFree ? (
-                        <span className="text-emerald-400">Free</span>
-                      ) : (
-                        <span className="text-amber-300">{formatINR(v.price)}</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
+                      </td>
+                      <td className="py-3 px-4 font-mono-num text-xs text-slate-300">{v.aspectRatio}</td>
+                      <td className="py-3 px-4 font-mono-num text-xs text-slate-300">
+                        {formatDuration(v.durationHours, v.durationMinutes)}
+                      </td>
+                      <td className="py-3 px-4">
                         <button
-                          onClick={() => onToggleFeatured(v)}
-                          title="Toggle featured hero"
-                          className={`p-2 rounded-lg transition-colors ${
-                            v.featured
-                              ? 'text-amber-400 bg-amber-500/15'
-                              : 'text-slate-400 hover:text-amber-300 hover:bg-white/5'
+                          type="button"
+                          role="switch"
+                          aria-checked={v.allowDownload}
+                          disabled={togglingDownloadId === v.id}
+                          onClick={async () => {
+                            setTogglingDownloadId(v.id);
+                            try {
+                              await onToggleDownload(v);
+                            } finally {
+                              setTogglingDownloadId(null);
+                            }
+                          }}
+                          className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                            v.allowDownload
+                              ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30'
+                              : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10'
                           }`}
                         >
-                          <Star className="w-4 h-4" />
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              v.allowDownload ? 'bg-emerald-400' : 'bg-slate-500'
+                            }`}
+                          />
+                          <span>{v.allowDownload ? 'ON' : 'OFF'}</span>
                         </button>
-                        <button
-                          onClick={() => {
-                            setEditingVideo(v);
-                            setShowUploadModal(true);
-                          }}
-                          title="Edit video"
-                          className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        {!v.isLocalPreview && (
-                          <button
-                            onClick={() => onDeleteVideo(v.id)}
-                            title="Delete video"
-                            className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                      </td>
+                      <td className="py-3 px-4 font-mono-num text-xs font-semibold text-right">
+                        {v.isFree ? (
+                          <span className="text-emerald-400">Free</span>
+                        ) : (
+                          <span className="text-amber-300">{formatINR(v.price)}</span>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            onClick={() => onToggleFeatured(v)}
+                            title="Toggle featured hero"
+                            className={`p-2 rounded-lg transition-colors ${
+                              v.featured
+                                ? 'text-amber-400 bg-amber-500/15'
+                                : 'text-slate-400 hover:text-amber-300 hover:bg-white/5'
+                            }`}
+                          >
+                            <Star className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              setEditingVideo(v);
+                              setShowUploadModal(true);
+                            }}
+                            title="Edit video"
+                            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          {!v.isLocalPreview && (
+                            <button
+                              onClick={() => onDeleteVideo(v.id)}
+                              title="Delete video"
+                              className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

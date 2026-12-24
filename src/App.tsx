@@ -10,6 +10,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   increment,
   limit,
   onSnapshot,
@@ -34,9 +35,9 @@ import {
   X,
   WifiOff,
   Star,
+  Download,
 } from 'lucide-react';
 import {
-  ADMIN_EMAIL,
   auth,
   db,
   googleProvider,
@@ -80,6 +81,8 @@ import { PaymentModal } from './components/PaymentModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { AdminPanel } from './components/AdminPanel';
 import { type VideoFormPayload } from './components/AdminUploadModal';
+import { ShareAppButton } from './components/ShareAppButton';
+import { downloadMovieFile, type DownloadProgress } from './lib/downloadVideo';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 type CatalogFilter = 'all' | 'free' | 'paid' | '16:9' | '9:16';
@@ -113,13 +116,48 @@ function MovieStarApp() {
   const [playingVideo, setPlayingVideo] = useState<VideoItem | null>(null);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [downloadStates, setDownloadStates] = useState<Record<string, DownloadProgress>>({});
   const sessionIdRef = useRef<string>(generateSessionId('viewer'));
   const seenPendingIdsRef = useRef<Set<string>>(new Set());
   const initialAdminLoadDoneRef = useRef(false);
 
   const isOnline = useOnlineStatus();
-  const isAdminUser =
-    !!user && user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+  const [isAdminVerified, setIsAdminVerified] = useState(false);
+
+  // Verify admin role directly through Firebase Auth + Firestore security rules
+  useEffect(() => {
+    let active = true;
+    const verifyAdmin = async () => {
+      if (!authReady || !user || !user.emailVerified) {
+        if (active) setIsAdminVerified(false);
+        return;
+      }
+
+      // Check Firestore /admins/{uid} allowlist OR server-enforced /settings/adminSecurity rule
+      try {
+        const adminSnap = await getDocFromServer(doc(db, 'admins', user.uid));
+        if (adminSnap.exists()) {
+          if (active) setIsAdminVerified(true);
+          return;
+        }
+      } catch {
+        // Proceed to admin-only security doc check
+      }
+
+      try {
+        // Firestore rule `allow get: if isAdmin();` enforces real server-side admin verification
+        await getDocFromServer(doc(db, 'settings', 'adminSecurity'));
+        if (active) setIsAdminVerified(true);
+      } catch {
+        if (active) setIsAdminVerified(false);
+      }
+    };
+
+    verifyAdmin();
+    return () => {
+      active = false;
+    };
+  }, [authReady, user]);
 
   const pushToast = useCallback(
     (title: string, message: string, tone: ToastNotification['tone'] = 'info') => {
@@ -163,10 +201,10 @@ function MovieStarApp() {
     []
   );
 
-  // Handle PWA installed event -> sync counter & user profile
+  // Handle PWA installed event -> sync counter & user profile (Admin-only install)
   const handleAppInstalled = useCallback(async () => {
-    pushToast('App Installed', 'Movie Star is now installed on your home screen.', 'success');
-    if (!user || !user.emailVerified) return;
+    if (!isAdminVerified || !user || !user.emailVerified) return;
+    pushToast('App Installed', 'Movie Star is now installed on your Android home screen.', 'success');
     try {
       const geo = await detectApproxLocation();
       const installedIso = new Date().toISOString();
@@ -185,14 +223,14 @@ function MovieStarApp() {
         totalDownloads: increment(1),
         updatedAt: serverTimestamp(),
       });
-      await logActivity(user, 'app_install', 'Installed Movie Star PWA on device');
+      await logActivity(user, 'app_install', 'Admin installed Movie Star PWA on device');
     } catch {
       // Best-effort sync
     }
-  }, [user, logActivity, pushToast]);
+  }, [isAdminVerified, user, logActivity, pushToast]);
 
   const { isInstallable, isInstalled, isIOS, install, markManualInstall } =
-    usePWAInstall(handleAppInstalled);
+    usePWAInstall(isAdminVerified, handleAppInstalled);
 
   // Startup connection check & Auth listener
   useEffect(() => {
@@ -385,7 +423,7 @@ function MovieStarApp() {
 
   // Admin listeners (purchases with instant chime alerts, activity logs, users, passcode hash)
   useEffect(() => {
-    if (!authReady || !isAdminUser) {
+    if (!authReady || !isAdminVerified) {
       setAllPurchases([]);
       setActivityLogs([]);
       setUserProfiles([]);
@@ -468,7 +506,7 @@ function MovieStarApp() {
       unsubLogs();
       unsubUsers();
     };
-  }, [authReady, isAdminUser, soundEnabled, pushToast]);
+  }, [authReady, isAdminVerified, soundEnabled, pushToast]);
 
   // Display videos (live Firestore catalog, or curated starter showcase until Admin publishes)
   const displayVideos: VideoItem[] = useMemo(() => {
@@ -553,6 +591,7 @@ function MovieStarApp() {
 
   const handleSignOut = async () => {
     await signOut(auth);
+    setIsAdminVerified(false);
     window.sessionStorage.removeItem('movie_star_admin_unlocked');
     setView('home');
     pushToast('Signed Out', 'You have signed out safely.', 'info');
@@ -573,16 +612,42 @@ function MovieStarApp() {
     setPaymentVideo(video);
   };
 
-  const handleVideoDownload = async (video: VideoItem) => {
-    if (!user || !user.emailVerified) return;
-    try {
-      await updateDoc(doc(db, 'stats', 'public'), {
-        totalDownloads: increment(1),
-        updatedAt: serverTimestamp(),
-      });
-      await logActivity(user, 'video_download', `Downloaded ${video.title}`);
-    } catch {
-      // Non-blocking
+  const handleVideoDownload = async (video: VideoItem, quality?: string) => {
+    if (!video.allowDownload) {
+      pushToast('Downloads Disabled', 'The admin has turned off downloads for this movie.', 'warning');
+      return;
+    }
+
+    const purchaseStatus = purchaseByVideoId.get(video.id)?.status;
+    if (!video.isFree && purchaseStatus !== 'approved') {
+      setSelectedVideo(video);
+      pushToast('Unlock Required', 'Complete purchase to unlock downloading this movie.', 'warning');
+      return;
+    }
+
+    const ok = await downloadMovieFile(
+      video,
+      quality || video.qualityOptions[0],
+      (progress) => {
+        setDownloadStates((prev) => ({ ...prev, [video.id]: progress }));
+      }
+    );
+
+    if (ok) {
+      pushToast('Download Complete', `${video.title} download started/completed.`, 'success');
+      if (user && user.emailVerified) {
+        try {
+          await updateDoc(doc(db, 'stats', 'public'), {
+            totalDownloads: increment(1),
+            updatedAt: serverTimestamp(),
+          });
+          await logActivity(user, 'video_download', `Downloaded ${video.title}`);
+        } catch {
+          // Non-blocking
+        }
+      }
+    } else {
+      pushToast('Download Failed', `Unable to download ${video.title}.`, 'error');
     }
   };
 
@@ -784,6 +849,56 @@ function MovieStarApp() {
     }
   };
 
+  const handleToggleDownload = async (video: VideoItem) => {
+    if (!isAdminVerified) {
+      pushToast('Admin Only', 'Only the admin can change download permissions.', 'error');
+      return;
+    }
+    if (video.isLocalPreview) {
+      pushToast(
+        'Publish First',
+        'Click "Publish Starter Catalog" first so download permissions persist to Firestore.',
+        'warning'
+      );
+      return;
+    }
+    const nextAllow = !video.allowDownload;
+    try {
+      await updateDoc(doc(db, 'videos', video.id), {
+        allowDownload: nextAllow,
+        updatedAt: serverTimestamp(),
+      });
+      pushToast(
+        nextAllow ? 'Download Enabled' : 'Download Disabled',
+        `${video.title} downloads turned ${nextAllow ? 'ON' : 'OFF'}.`,
+        'success'
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `videos/${video.id}`);
+    }
+  };
+
+  const handleBulkSetDownloads = async (allow: boolean) => {
+    if (!isAdminVerified || cloudVideos.length === 0) return;
+    try {
+      const batch = writeBatch(db);
+      cloudVideos.forEach((v) => {
+        batch.update(doc(db, 'videos', v.id), {
+          allowDownload: allow,
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+      pushToast(
+        allow ? 'All Downloads Enabled' : 'All Downloads Disabled',
+        `Updated download permission to ${allow ? 'ON' : 'OFF'} for ${cloudVideos.length} movies.`,
+        'success'
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, 'videos');
+    }
+  };
+
   const handleReviewPurchase = async (
     purchase: PurchaseRecord,
     nextStatus: 'approved' | 'rejected'
@@ -928,8 +1043,9 @@ function MovieStarApp() {
         </div>
       </header>
 
-      {/* PWA Install Prompt Banner (auto-hides once installed or standalone) */}
+      {/* Admin-Only PWA Install Banner (never rendered for normal users or once installed) */}
       <PWAInstallBanner
+        isAdminVerified={isAdminVerified}
         isInstallable={isInstallable}
         isInstalled={isInstalled}
         isIOS={isIOS}
@@ -970,6 +1086,10 @@ function MovieStarApp() {
               <span>Offline</span>
             </div>
           )}
+
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
+            <ShareAppButton variant="compact" onNotify={pushToast} />
+          </div>
         </div>
       </div>
 
@@ -984,7 +1104,7 @@ function MovieStarApp() {
         {view === 'admin' ? (
           <AdminPanel
             isSignedIn={!!user}
-            isAdminUser={isAdminUser}
+            isAdminUser={isAdminVerified}
             userEmail={user?.email || null}
             videos={displayVideos}
             hasCloudVideos={cloudVideos.length > 0}
@@ -1005,8 +1125,14 @@ function MovieStarApp() {
             onSaveVideo={handleSaveVideo}
             onDeleteVideo={handleDeleteVideo}
             onToggleFeatured={handleToggleFeatured}
+            onToggleDownload={handleToggleDownload}
+            onBulkSetDownloads={handleBulkSetDownloads}
             onReviewPurchase={handleReviewPurchase}
             onSavePaymentSettings={handleSavePaymentSettings}
+            onNotify={pushToast}
+            isInstallable={isInstallable}
+            isAppInstalled={isInstalled}
+            onInstallApp={install}
           />
         ) : view === 'library' ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -1052,7 +1178,9 @@ function MovieStarApp() {
                     key={v.id}
                     video={v}
                     purchaseStatus={purchaseByVideoId.get(v.id)?.status}
+                    downloadState={downloadStates[v.id]}
                     onSelect={handleOpenVideo}
+                    onDownload={handleVideoDownload}
                   />
                 ))}
               </div>
@@ -1125,6 +1253,21 @@ function MovieStarApp() {
                       >
                         More Details
                       </button>
+
+                      <ShareAppButton variant="hero" onNotify={pushToast} />
+
+                      {isAdminVerified && !isInstalled && isInstallable && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            install().catch(() => {});
+                          }}
+                          className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-sm font-medium transition-colors min-h-[46px] whitespace-nowrap"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>Install App</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1216,7 +1359,9 @@ function MovieStarApp() {
                             key={video.id}
                             video={video}
                             purchaseStatus={purchaseByVideoId.get(video.id)?.status}
+                            downloadState={downloadStates[video.id]}
                             onSelect={handleOpenVideo}
+                            onDownload={handleVideoDownload}
                           />
                         ))}
                       </div>
@@ -1239,7 +1384,9 @@ function MovieStarApp() {
                             key={video.id}
                             video={video}
                             purchaseStatus={purchaseByVideoId.get(video.id)?.status}
+                            downloadState={downloadStates[video.id]}
                             onSelect={handleOpenVideo}
+                            onDownload={handleVideoDownload}
                           />
                         ))}
                       </div>
@@ -1308,9 +1455,11 @@ function MovieStarApp() {
         <MovieDetailModal
           video={selectedVideo}
           purchase={purchaseByVideoId.get(selectedVideo.id)}
+          downloadState={downloadStates[selectedVideo.id]}
           onClose={() => setSelectedVideo(null)}
           onWatch={handleStartWatch}
           onBuy={handleStartBuy}
+          onDownload={handleVideoDownload}
         />
       )}
 
@@ -1331,6 +1480,7 @@ function MovieStarApp() {
       {playingVideo && (
         <VideoPlayerModal
           video={playingVideo}
+          downloadState={downloadStates[playingVideo.id]}
           onClose={() => setPlayingVideo(null)}
           onDownload={handleVideoDownload}
         />
